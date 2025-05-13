@@ -34,12 +34,8 @@ def parse_arguments():
     Parse the command line arguments of the program.
     """
 
-    parser = argparse.ArgumentParser(
-        description="Generate synthetic text data for text recognition."
-    )
-    parser.add_argument(
-        "--output_dir", type=str, nargs="?", help="The output directory", default="out/"
-    )
+    parser = argparse.ArgumentParser(description="Generate synthetic text data for text recognition.")
+    parser.add_argument("--output_dir", type=str, nargs="?", help="The output directory", default="out/")
     parser.add_argument(
         "-i",
         "--input_file",
@@ -282,9 +278,7 @@ def parse_arguments():
         help="Apply a tight crop around the rendered text",
         default=False,
     )
-    parser.add_argument(
-        "-ft", "--font", type=str, nargs="?", help="Define font to be used"
-    )
+    parser.add_argument("-ft", "--font", type=str, nargs="?", help="Define font to be used")
     parser.add_argument(
         "-fd",
         "--font_dir",
@@ -307,9 +301,7 @@ def parse_arguments():
         nargs="?",
         help="Generate upper or lowercase only. arguments: upper or lower. Example: --case upper",
     )
-    parser.add_argument(
-        "-dt", "--dict", type=str, nargs="?", help="Define the dictionary to be used"
-    )
+    parser.add_argument("-dt", "--dict", type=str, nargs="?", help="Define the dictionary to be used")
     parser.add_argument(
         "-ws",
         "--word_split",
@@ -368,17 +360,11 @@ def main():
         else:
             sys.exit("Cannot open dict")
     else:
-        lang_dict = load_dict(
-            os.path.join(os.path.dirname(__file__), "dicts", args.language + ".txt")
-        )
+        lang_dict = load_dict(os.path.join(os.path.dirname(__file__), "dicts", args.language + ".txt"))
 
     # Create font (path) list
     if args.font_dir:
-        fonts = [
-            os.path.join(args.font_dir, p)
-            for p in os.listdir(args.font_dir)
-            if os.path.splitext(p)[1] == ".ttf"
-        ]
+        fonts = [os.path.join(args.font_dir, p) for p in os.listdir(args.font_dir) if os.path.splitext(p)[1] == ".ttf"]
     elif args.font:
         if os.path.isfile(args.font):
             fonts = [args.font]
@@ -412,21 +398,14 @@ def main():
         ):
             args.name_format = 2
     else:
-        strings = create_strings_from_dict(
-            args.length, args.random, args.count, lang_dict
-        )
+        strings = create_strings_from_dict(args.length, args.random, args.count, lang_dict)
 
     if args.language == "ar":
         from arabic_reshaper import ArabicReshaper
         from bidi.algorithm import get_display
 
         arabic_reshaper = ArabicReshaper()
-        strings = [
-            " ".join(
-                [get_display(arabic_reshaper.reshape(w)) for w in s.split(" ")[::-1]]
-            )
-            for s in strings
-        ]
+        strings = [" ".join([get_display(arabic_reshaper.reshape(w)) for w in s.split(" ")[::-1]]) for s in strings]
     if args.case == "upper":
         strings = [x.upper() for x in strings]
     if args.case == "lower":
@@ -478,9 +457,7 @@ def main():
 
     if args.name_format == 2:
         # Create file with filename-to-label connections
-        with open(
-            os.path.join(args.output_dir, "labels.txt"), "w", encoding="utf8"
-        ) as f:
+        with open(os.path.join(args.output_dir, "labels.txt"), "w", encoding="utf8") as f:
             for i in range(string_count):
                 file_name = str(i) + "." + args.extension
                 label = strings[i]

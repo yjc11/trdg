@@ -1,12 +1,12 @@
 import os
 from typing import List, Tuple
 
-from trdg.data_generator import FakeTextDataGenerator
-from trdg.utils import load_dict, load_fonts
-
 # support RTL
 from arabic_reshaper import ArabicReshaper
 from bidi.algorithm import get_display
+
+from trdg.data_generator import FakeTextDataGenerator
+from trdg.utils import load_dict, load_fonts
 
 
 class GeneratorFromStrings:
@@ -37,9 +37,7 @@ class GeneratorFromStrings:
         fit: bool = False,
         output_mask: bool = False,
         word_split: bool = False,
-        image_dir: str = os.path.join(
-            "..", os.path.split(os.path.realpath(__file__))[0], "images"
-        ),
+        image_dir: str = os.path.join("..", os.path.split(os.path.realpath(__file__))[0], "images"),
         stroke_width: int = 0,
         stroke_fill: str = "#282828",
         image_mode: str = "RGB",
@@ -133,9 +131,11 @@ class GeneratorFromStrings:
                 self.image_mode,
                 self.output_bboxes,
             ),
-            self.orig_strings[(self.generated_count - 1) % len(self.orig_strings)]
-            if self.rtl
-            else self.strings[(self.generated_count - 1) % len(self.strings)],
+            (
+                self.orig_strings[(self.generated_count - 1) % len(self.orig_strings)]
+                if self.rtl
+                else self.strings[(self.generated_count - 1) % len(self.strings)]
+            ),
         )
 
     def reshape_rtl(self, strings: list, rtl_shaper: ArabicReshaper):

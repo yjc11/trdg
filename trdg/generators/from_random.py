@@ -1,8 +1,8 @@
 import os
 from typing import List, Tuple
 
-from trdg.generators.from_strings import GeneratorFromStrings
 from trdg.data_generator import FakeTextDataGenerator
+from trdg.generators.from_strings import GeneratorFromStrings
 from trdg.string_generator import create_strings_randomly
 from trdg.utils import load_dict, load_fonts
 
@@ -39,9 +39,7 @@ class GeneratorFromRandom:
         fit: bool = False,
         output_mask: bool = False,
         word_split: bool = False,
-        image_dir: str = os.path.join(
-            "..", os.path.split(os.path.realpath(__file__))[0], "images"
-        ),
+        image_dir: str = os.path.join("..", os.path.split(os.path.realpath(__file__))[0], "images"),
         stroke_width: int = 0,
         stroke_fill: str = "#282828",
         image_mode: str = "RGB",

@@ -25,9 +25,7 @@ def create_strings_from_file(filename: str, count: int) -> List[str]:
     return strings
 
 
-def create_strings_from_dict(
-    length: int, allow_variable: bool, count: int, lang_dict: List[str]
-) -> List[str]:
+def create_strings_from_dict(length: int, allow_variable: bool, count: int, lang_dict: List[str]) -> List[str]:
     """
     Create all strings by picking X random word in the dictionary
     """
@@ -52,9 +50,7 @@ def get_random_page_content() -> str:
     return page_content
 
 
-def create_strings_from_wikipedia(
-    minimum_length: int, count: int, lang: str
-) -> List[str]:
+def create_strings_from_wikipedia(minimum_length: int, max_length: int, count: int, lang: str) -> List[str]:
     """
     Create all string by randomly picking Wikipedia articles and taking sentences from them.
     """
@@ -64,9 +60,7 @@ def create_strings_from_wikipedia(
     while len(sentences) < count:
         page_content = get_random_page_content()
         processed_content = page_content.replace("\n", " ").split(". ")
-        sentence_candidates = [
-            s.strip() for s in processed_content if len(s.split()) > minimum_length
-        ]
+        sentence_candidates = [s.strip() for s in processed_content if max_length > len(s.split()) > minimum_length]
         sentences.extend(sentence_candidates)
 
     return sentences[0:count]
@@ -92,25 +86,15 @@ def create_strings_randomly(
     pool = ""
     if let:
         if lang == "cn":
-            pool += "".join(
-                [chr(i) for i in range(19968, 40908)]
-            )  # Unicode range of CHK characters
+            pool += "".join([chr(i) for i in range(19968, 40908)])  # Unicode range of CHK characters
         elif lang == "ja":
-            pool += "".join(
-                [chr(i) for i in range(12288, 12351)]
-            )  # unicode range for japanese-style punctuation
-            pool += "".join(
-                [chr(i) for i in range(12352, 12447)]
-            )  # unicode range for Hiragana
-            pool += "".join(
-                [chr(i) for i in range(12448, 12543)]
-            )  # unicode range for Katakana
+            pool += "".join([chr(i) for i in range(12288, 12351)])  # unicode range for japanese-style punctuation
+            pool += "".join([chr(i) for i in range(12352, 12447)])  # unicode range for Hiragana
+            pool += "".join([chr(i) for i in range(12448, 12543)])  # unicode range for Katakana
             pool += "".join(
                 [chr(i) for i in range(65280, 65519)]
             )  # unicode range for Full-width roman characters and half-width katakana
-            pool += "".join(
-                [chr(i) for i in range(19968, 40908)]
-            )  # unicode range for common and uncommon kanji
+            pool += "".join([chr(i) for i in range(19968, 40908)])  # unicode range for common and uncommon kanji
             # https://stackoverflow.com/questions/19899554/unicode-range-for-japanese
         else:
             pool += string.ascii_letters

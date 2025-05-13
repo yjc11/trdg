@@ -1,0 +1,368 @@
+import base64
+import os
+import pickle
+from functools import lru_cache
+from io import BytesIO
+
+import cv2
+import h5py
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from tqdm import tqdm
+
+
+class FontGenerator(object):
+    # Font Class manages the font meta information
+    # and provides basic font generation methods
+    def __init__(self, params):
+        # parse the parameters
+        self.parse_font_params(params)
+
+        # filter fonts by tags and fontnames information
+        self.filter_fonts()
+
+        # [TODO] considering the compatibility of the old interface
+        # improvement: tag_writer records the fontname and size.
+        # image_writer requests the fontgenerator object to get the font type
+        # then write the character using this truetype
+        # if self.use_old_interface:
+        #     self.size_font_dict, self.charset_list = self.load_font()
+        #     print('old font interface rebuilt')
+
+    def parse_font_params(self, params):
+        # parse the font-relative parameters
+        self.root_dir = params['font_root_dir']
+        self.databasename = params['font_database']
+        self.font_choose_policy = params['font_choose_policy']
+        self.font_size_range = params['font_size_range']
+        self.font_size_diff = params['font_size_diff']
+        self.font_size_list = list(range(self.font_size_range[0], self.font_size_range[1]))
+        self.h5_mode = params.get('h5_mode', 'r')
+        self.exclude_tags = params.get('exclude_tags', [])
+        self.require_tags = params.get('require_tags', [])
+        self.require_fontnames = params.get('fontnames', [])
+        self.exclude_fontnames =params.get('exclude_fontnames', [])
+        self.fontnames = []
+        self.F = h5py.File(os.path.join(self.root_dir, self.databasename), self.h5_mode)
+        self.use_old_interface = params.get('old_font_interface', True)
+
+        self.pid = params.get('pid', -1)
+        if self.pid != -1:
+            self.event = params['event']
+
+        self.cachedir = params.get('cachedir', '/public/data-forge-resource/fonts_cache')
+        if not os.path.exists(self.cachedir):
+            os.makedirs(self.cachedir)
+        return
+
+    def filter_fonts(self):
+        # filter the fontnames according to the requirements
+        def is_keep(tag, exclude_tags, require_tags):
+            # tag : dict, request tag
+            # exclude_tags : list, if tag contains any element in exclude tags, return False
+            # require_tags : list of list, e.g, [[a, b], [c], [d,e]], if tag should contain
+            # (a or b) and (c) and (d or e) to return True
+            # 2nd filter
+            for exclude in exclude_tags:
+                k, v = exclude.split('-', 1)
+                if v in tag[k]:
+                    return False
+            # 3rd filter
+            for require in require_tags:
+                assert isinstance(require, list), print('require_tags format [[a,b,c],[d],[e,f]]')
+                if len(require) == 0:
+                    continue
+                s = 0
+                for rr in require:
+                    k, v = rr.split('-', 1)
+                    if v in tag[k]:
+                        s += 1
+                if s == 0:
+                    return False
+            return True
+
+        # 1st filter by user specifed fontnames
+        if len(self.require_fontnames) == 0:
+            self.require_fontnames = self.get_database_fontnames()
+
+        # 2nd filter by excluding the undesired tags
+        # 3rd filter by requiring the desired tags
+        for fontname in self.require_fontnames:
+            if fontname in self.exclude_fontnames:
+                continue
+            this_tag = self.request_database_tags(fontname)
+            if is_keep(this_tag, self.exclude_tags, self.require_tags):
+                self.fontnames.append(fontname)
+
+        # stat fontnames size
+        self.font_num = self.get_fontsize()
+        print('total font amount after filtering: %d' % self.font_num)
+        if self.fontnames:
+            assert self.font_num > 0, print('zero font after the filtration')
+        return
+
+    def load_font(self):
+        # will be deprecated in the future version as the low efficiency and
+        # high memory occupation are indeed fucking intolerable
+        # size font dict and associated writable charset table
+        def is_cache_valid():
+            for fontname in self.fontnames:
+                if not os.path.exists(os.path.join(self.cachedir, fontname)):
+                    return False
+            return True
+
+        if self.pid in [-1, 0]:
+            if not is_cache_valid():
+                print('initialisation of font bytes in process 0')
+                for fontname in tqdm(self.fontnames):
+                    font_bytes = self.request_database_font(fontname)
+                    fontpath = os.path.join(self.cachedir, fontname)
+                    if not os.path.exists(fontpath):
+                        with open(fontpath, 'wb') as f:
+                            f.write(font_bytes)
+
+            if self.pid == 0:
+                self.event.set()
+        else:
+            self.event.wait()
+
+        print('initialisation of font_size_dict')
+        size_font_dict = {}
+        charset_list = []
+        for fs in tqdm(self.font_size_list, desc='font size'):
+            ttf_list = []
+            # for fontname in self.fontnames:
+            # ttf_list.append(ImageFont.truetype(os.path.join(self.cachedir, fontname), fs, 0))
+            size_font_dict[fs] = ttf_list
+
+        for fontname in self.fontnames:
+            charset_list.append(self.request_database_chars(fontname))
+
+        return size_font_dict, charset_list
+
+    def get_font(self, texts):
+        # given the texts, choose the font and fontsize for every character
+        # texts : list of texts, e.g. ['I am', 'a fucking ', 'student']
+        font_choose_policy = self.font_choose_policy
+        # these options are applied in every part of the texts
+        use_same_font = True
+        use_same_font_size = True
+        if font_choose_policy == "random_font_and_size" or font_choose_policy == "random":
+            use_same_font = False
+            use_same_font_size = False
+        elif font_choose_policy == "random_font":
+            use_same_font = False
+        elif font_choose_policy == "random_font_size":
+            use_same_font_size = False
+
+        def pick_font(fs, char, seed):
+            # given fontsize fs, return the list of truetype with fs
+            # sample a font from truetype list, check whether this font
+            # is able to write the given char. if yes, return this font.
+            # otherwise resample font
+            font_randomstate = np.random.RandomState(seed=seed)
+            font_idx = font_randomstate.randint(0, self.font_num)
+            i = 0
+            while not check_font_valid(self.charset_list[font_idx], char):
+                i += 1
+                font_idx = font_randomstate.randint(0, self.font_num)
+                if i >= self.font_num:
+                    raise Exception(
+                        f"tried {self.font_num} times. \
+                                    no font found for text: %s"
+                        % char
+                    )
+            return self.size_font_dict[fs][font_idx], fs, font_idx
+
+        def check_font_valid(charset, text):
+            # if all the chars in text is contained in charset, return True
+            for t in text:
+                if t not in charset:
+                    return False
+            return True
+
+        fonts = []
+        fonts_size = []
+        fonts_index = []
+        text_write_hw = []
+
+        base_font_size = np.random.choice(self.font_size_list)
+        font_size_fn = lambda: np.random.randint(
+            max(base_font_size - self.font_size_diff, self.font_size_range[0]),
+            min(base_font_size + self.font_size_diff, self.font_size_range[1]),
+        )
+
+        for text in texts:
+            if use_same_font:
+                font_choice_seed = np.random.randint(0, 1000000)
+            if use_same_font_size:
+                group_base_font_size = font_size_fn()
+                font_sizes = [group_base_font_size] * len(text)
+            else:
+                font_sizes = [font_size_fn() for _ in range(len(text))]
+
+            for i, char in enumerate(text):
+                if not use_same_font:
+                    font_choice_seed = np.random.randint(0, 1000000)
+                font, font_size, font_idx = pick_font(font_sizes[i], char, font_choice_seed)
+                w_char, h_char = font.getsize(char)
+                text_write_hw.append([h_char, w_char])
+                fonts.append(font)
+                fonts_size.append(font_size)
+                fonts_index.append(font_idx)
+        return fonts, fonts_size, fonts_index, np.array(text_write_hw).reshape([-1, 2])
+
+    def add_font(self, ttf_path, chars, tags):
+        # add new font to the database
+        key = os.path.basename(ttf_path)
+        with open(ttf_path, 'rb') as f:
+            font_bytes = f.read()
+        if self.databasename != '4pd_fonts_v0.h5':
+            font_bytes = base64.b64encode(font_bytes)
+
+        self.F[key + '/font'] = str(font_bytes)
+        self.F[key + '/meta_info/chars'] = chars
+        self.F[key + '/meta_info/tags'] = str(tags)
+        print('%s added in the database' % key)
+        return
+
+    def del_font(self, fontname):
+        # delete font
+        if fontname not in list(self.F.keys()):
+            print('%s not found in the database' % fontname)
+        else:
+            del self.F[fontname]
+            print('%s deleted' % fontname)
+        return
+
+    def update_font(self, link, val):
+        # update font information
+        self.F[link][()] = val
+        print('%s link updated' % link)
+        return
+
+    def request_database_font(self, fontname):
+        # return font bytes given the fontname
+        # [TODO] eval is slow. we might change it to encode
+        font_bytes = eval(self.F[fontname + '/font'][()])
+        if self.databasename != '4pd_fonts_v0.h5':
+            font_bytes = base64.b64decode(font_bytes)
+        return font_bytes
+
+    @lru_cache(maxsize=None)
+    def request_database_chars(self, fontname):
+        # return the associated writable chars given the fontname
+        chars = self.F[fontname + '/meta_info/chars'].asstr()[()]
+        return chars
+
+    def request_database_tags(self, fontname):
+        # return the tag given the fontname
+        tags = eval(self.F[fontname + '/meta_info/tags'][()])
+        return tags
+
+    def get_database_fontnames(self):
+        # return all the available fontnames of the database
+        # [warning] it is thus the fontnames **before** the filter process
+        # if you want to get the filterred fontnames, use get_fontnames() instead
+        return list(self.F.keys())
+
+    def get_database_fontsize(self):
+        # return the number of the font in the database
+        return len(list(self.F.keys()))
+
+    def get_fontnames(self):
+        # the list of fontnames after filtering
+        return self.fontnames
+
+    def get_fontsize(self):
+        # the size of fontnames after filtering
+        return len(self.fontnames)
+
+    # visualisation methods
+    def vis_font(self, fontname, texts, savedir, pictname=None, row_max_chars=50, draw_title=True):
+        # divide text into some parts according to the row_max_chars constraint
+        if not os.path.exists(fontname):
+            font_bytes = self.request_database_font(fontname)
+            font = ImageFont.truetype(BytesIO(font_bytes), 20, 0)
+        else:
+            font = ImageFont.truetype(fontname, 20, 0)
+        CANVAS = []
+
+        def vis_local(text):
+            N = len(text)
+            parts = int(N / row_max_chars) + int(N % row_max_chars > 0)
+            interval = int(N / parts)
+            parts_text = []
+            for i in range(parts):
+                if i != parts - 1:
+                    parts_text.append(text[i * interval : (i + 1) * interval])
+                else:
+                    parts_text.append(text[i * interval :])
+
+            # determine canvas size
+            w_max = 0
+            h_max = 0
+            for tt in parts_text:
+                try:
+                    w, h = font.getsize(tt)
+                except:
+                    w, h = 0, 0
+                w_max = max(w, w_max)
+                h_max = max(h, h_max)
+            w_max += 20
+            h_max += 10
+            canvas = np.ones((h_max, w_max, 3), 'uint8') * 255
+
+            # draw
+            CANVAS = []
+            for tt in parts_text:
+                img0 = canvas.copy()
+                img0 = Image.fromarray(img0)
+                draw = ImageDraw.Draw(img0)
+                draw.text((5, 5), tt, font=font, fill=(0, 0, 0))
+                CANVAS.append(np.array(img0))
+            # concat and convert RGB to BGR
+            img1 = np.concatenate(CANVAS, axis=0)[:, :, ::-1]
+            return img1, img1.shape[0], img1.shape[1]
+
+        w_max = 0
+        h_max = 0
+        for text in texts:
+            img_tmp, h, w = vis_local(text)
+            CANVAS.append(img_tmp)
+            w_max = max(w_max, w)
+            h_max = max(h_max, h)
+
+        blank = np.ones((30, w_max, 3), 'uint8') * 255
+
+        if draw_title:
+            img0 = blank.copy()
+            img0 = Image.fromarray(img0)
+            draw = ImageDraw.Draw(img0)
+            draw.text((int(w_max / 3), 5), fontname, font=font, fill=(0, 0, 0))
+            CANVAS = [np.array(img0)] + CANVAS
+
+        if not os.path.exists(savedir):
+            os.makedirs(savedir)
+        if pictname is None:
+            if '/' in fontname:
+                fontname = fontname.split('/')[-1]
+            pictname = fontname + '.jpg'
+
+        blank[13:17, :, :] = 0
+        CANVAS_pad = []
+        for tmp in CANVAS:
+            w = tmp.shape[1]
+            if w != w_max:
+                tail = np.ones((tmp.shape[0], w_max - w, 3), 'uint8') * 255
+                tmp = np.concatenate([tmp, tail], axis=1)
+            CANVAS_pad.append(tmp)
+            CANVAS_pad.append(blank)
+        img1 = np.concatenate(CANVAS_pad[:-1], axis=0)
+        cv2.imwrite(os.path.join(savedir, pictname), img1)
+        return
+
+    def write_text_to_background(self):
+        # [TODO] currently this function is implemented in image_writer class
+        # may be moved in FontGenerator class in the future version
+        pass

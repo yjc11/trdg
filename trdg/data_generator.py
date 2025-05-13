@@ -3,8 +3,8 @@ import random as rnd
 
 from PIL import Image, ImageFilter, ImageStat
 
-from trdg import computer_text_generator, background_generator, distorsion_generator
-from trdg.utils import mask_to_bboxes, make_filename_valid
+from trdg import background_generator, computer_text_generator, distorsion_generator
+from trdg.utils import make_filename_valid, mask_to_bboxes
 
 try:
     from trdg import handwritten_text_generator
@@ -84,13 +84,9 @@ class FakeTextDataGenerator(object):
             )
         random_angle = rnd.randint(0 - skewing_angle, skewing_angle)
 
-        rotated_img = image.rotate(
-            skewing_angle if not random_skew else random_angle, expand=1
-        )
+        rotated_img = image.rotate(skewing_angle if not random_skew else random_angle, expand=1)
 
-        rotated_mask = mask.rotate(
-            skewing_angle if not random_skew else random_angle, expand=1
-        )
+        rotated_mask = mask.rotate(skewing_angle if not random_skew else random_angle, expand=1)
 
         #############################
         # Apply distortion to image #
@@ -126,30 +122,18 @@ class FakeTextDataGenerator(object):
 
         # Horizontal text
         if orientation == 0:
-            new_width = int(
-                distorted_img.size[0]
-                * (float(size - vertical_margin) / float(distorted_img.size[1]))
-            )
-            resized_img = distorted_img.resize(
-                (new_width, size - vertical_margin), Image.Resampling.LANCZOS
-            )
-            resized_mask = distorted_mask.resize(
-                (new_width, size - vertical_margin), Image.Resampling.NEAREST
-            )
+            new_width = int(distorted_img.size[0] * (float(size - vertical_margin) / float(distorted_img.size[1])))
+            resized_img = distorted_img.resize((new_width, size - vertical_margin), Image.Resampling.LANCZOS)
+            resized_mask = distorted_mask.resize((new_width, size - vertical_margin), Image.Resampling.NEAREST)
             background_width = width if width > 0 else new_width + horizontal_margin
             background_height = size
         # Vertical text
         elif orientation == 1:
             new_height = int(
-                float(distorted_img.size[1])
-                * (float(size - horizontal_margin) / float(distorted_img.size[0]))
+                float(distorted_img.size[1]) * (float(size - horizontal_margin) / float(distorted_img.size[0]))
             )
-            resized_img = distorted_img.resize(
-                (size - horizontal_margin, new_height), Image.Resampling.LANCZOS
-            )
-            resized_mask = distorted_mask.resize(
-                (size - horizontal_margin, new_height), Image.Resampling.NEAREST
-            )
+            resized_img = distorted_img.resize((size - horizontal_margin, new_height), Image.Resampling.LANCZOS)
+            resized_mask = distorted_mask.resize((size - horizontal_margin, new_height), Image.Resampling.NEAREST)
             background_width = size
             background_height = new_height + vertical_margin
         else:
@@ -159,24 +143,14 @@ class FakeTextDataGenerator(object):
         # Generate background image #
         #############################
         if background_type == 0:
-            background_img = background_generator.gaussian_noise(
-                background_height, background_width
-            )
+            background_img = background_generator.gaussian_noise(background_height, background_width)
         elif background_type == 1:
-            background_img = background_generator.plain_white(
-                background_height, background_width
-            )
+            background_img = background_generator.plain_white(background_height, background_width)
         elif background_type == 2:
-            background_img = background_generator.quasicrystal(
-                background_height, background_width
-            )
+            background_img = background_generator.quasicrystal(background_height, background_width)
         else:
-            background_img = background_generator.image(
-                background_height, background_width, image_dir
-            )
-        background_mask = Image.new(
-            "RGB", (background_width, background_height), (0, 0, 0)
-        )
+            background_img = background_generator.image(background_height, background_width, image_dir)
+        background_mask = Image.new("RGB", (background_width, background_height), (0, 0, 0))
 
         ##############################################################
         # Comparing average pixel value of text and background image #
@@ -239,9 +213,7 @@ class FakeTextDataGenerator(object):
         # Apply gaussian blur #
         #######################
 
-        gaussian_filter = ImageFilter.GaussianBlur(
-            radius=blur if not random_blur else rnd.random() * blur
-        )
+        gaussian_filter = ImageFilter.GaussianBlur(radius=blur if not random_blur else rnd.random() * blur)
         final_image = background_img.filter(gaussian_filter)
         final_mask = background_mask.filter(gaussian_filter)
 
@@ -281,9 +253,7 @@ class FakeTextDataGenerator(object):
                 bboxes = mask_to_bboxes(final_mask, tess=True)
                 with open(os.path.join(out_dir, tess_box_name), "w") as f:
                     for bbox, char in zip(bboxes, text):
-                        f.write(
-                            " ".join([char] + [str(v) for v in bbox] + ["0"]) + "\n"
-                        )
+                        f.write(" ".join([char] + [str(v) for v in bbox] + ["0"]) + "\n")
         else:
             if output_mask == 1:
                 return final_image, final_mask

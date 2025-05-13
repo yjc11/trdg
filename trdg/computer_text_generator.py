@@ -1,8 +1,9 @@
 import random as rnd
 from typing import Tuple
+
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
 
-from trdg.utils import get_text_width, get_text_height
+from trdg.utils import get_text_height, get_text_width
 
 # Thai Unicode reference: https://jrgraphix.net/r/Unicode/0E00-0E7F
 TH_TONE_MARKS = [
@@ -63,8 +64,7 @@ def generate(
 
 def _compute_character_width(image_font: ImageFont, character: str) -> int:
     if len(character) == 1 and (
-        "{0:#x}".format(ord(character))
-        in TH_TONE_MARKS + TH_UNDER_VOWELS + TH_UNDER_VOWELS + TH_UPPER_VOWELS
+        "{0:#x}".format(ord(character)) in TH_TONE_MARKS + TH_UNDER_VOWELS + TH_UNDER_VOWELS + TH_UPPER_VOWELS
     ):
         return 0
     # Casting as int to preserve the old behavior
@@ -96,10 +96,7 @@ def _generate_horizontal_text(
     else:
         splitted_text = text
 
-    piece_widths = [
-        _compute_character_width(image_font, p) if p != " " else space_width
-        for p in splitted_text
-    ]
+    piece_widths = [_compute_character_width(image_font, p) if p != " " else space_width for p in splitted_text]
     text_width = sum(piece_widths)
     if not word_split:
         text_width += character_spacing * (len(text) - 1)
@@ -170,9 +167,7 @@ def _generate_vertical_text(
 
     space_height = int(get_text_height(image_font, " ") * space_width)
 
-    char_heights = [
-        get_text_height(image_font, c) if c != " " else space_height for c in text
-    ]
+    char_heights = [get_text_height(image_font, c) if c != " " else space_height for c in text]
     text_width = max([get_text_width(image_font, c) for c in text])
     text_height = sum(char_heights) + character_spacing * len(text)
 
