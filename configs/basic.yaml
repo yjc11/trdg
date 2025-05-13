@@ -26,6 +26,8 @@ Font:
   font_size_range: [10, 42]
 
 Render:
+  word_split: True
+
   background: 
     types: [1]
 
