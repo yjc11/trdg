@@ -1,13 +1,14 @@
 Global:
-  output_dir: ./output_dir/long_en_150w_doc_style
+  output_dir: ./output/test_basic
   random_seed: 1234
-  num_processes: 40
+  num_processes: 2
   keep_middle_files: False
 
 
 Corpus:
-  text_file: /home/hanfeng/datasets/long_en_150w/subset_00.txt
-  full_to_half: False
+  text_file: tests/test_texts.txt
+  full_to_half: True 
+  delimiter: " "
 
 Background:
   bg_root_dir: /public/data-forge-resource
@@ -15,25 +16,26 @@ Background:
   bg_h5_filename: 4pd_bg_v3.1.h5
 
 Font:
-  font_root_dir: /public/data-forge-resource
+  font_root_dir: /Volumes/T7-1T/data-forge-resource
+  cachedir: /Volumes/T7-1T/data-forge-resource/cache
   exclude_tags: [混淆-繁体变简体, 混淆-简体变繁体, 混淆-大写变小写, 混淆-小写变大写, 混淆-写不出的用某个字, 混淆-写不出的用空白,
     场景-人抄写-100, 场景-人抄写-300]
-  font_database: vecpax_fonts_v1.1.h5
+  font_database: vecpax_fonts_v1.h5
   font_choose_policy: random
   font_size_diff: 3 
   font_size_range: [10, 42]
 
-Augment:
-
+Render:
   background: 
     types: [1]
 
   text_color:
-    style: random
+    style:
+      mode: "any"  # 方式可以是 'any' 或 'from_list'
     stroke_width_range: [0, 1]
 
   blur:
-    level_range: [0, 1]
+    value_list: [0, 1]
     random_blur: true
 
   fit_prob: 0.5

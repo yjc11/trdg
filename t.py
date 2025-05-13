@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from io import BytesIO
 from itertools import chain
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Set
 
 from PIL import ImageFile
 
@@ -59,10 +59,10 @@ class TextStyleManager:
             "text_color": ["#111111", "#4D4D4D"],
             "stroke_fill": ["#FFFFFF", "#FFFFFF"],  # 无装饰风格
         },
-        # "darkmode": {
-        #     "text_color": ["#EEEEEE", "#CCCCCC"],
-        #     "stroke_fill": ["#000000", "#1C1C1C"],
-        # },
+        "darkmode": {
+            "text_color": ["#EEEEEE", "#CCCCCC"],
+            "stroke_fill": ["#000000", "#1C1C1C"],
+        },
         "vintage": {
             "text_color": ["#3E2F1C", "#5A4A3F"],  # 棕调
             "stroke_fill": ["#F5EBD9", "#FAF0E6"],  # 仿羊皮纸背景
@@ -90,12 +90,15 @@ class TextStyleManager:
         return list(cls.STYLES.keys())
 
 
-def parse_text_file(file_path: str) -> list:
+def parse_text_file(file_path: str, delimiter: Optional[str] = None) -> list:
     """Parses the text file and filters non-English characters."""
     texts = []
     with open(file_path, 'r', encoding='utf-8') as f:
         for line in f:
-            name, text = line.split(' ', 1)
+            if delimiter:
+                name, text = line.split(' ', 1)
+            else:
+                text = line
             if text.strip():
                 text = text.strip()
                 texts.append(text)
@@ -126,11 +129,12 @@ def save_tags(tags: list, output_dir: str):
 
 def generate_tags(
     texts: list,
-    font_params: dict[str, set[str]],
+    font_params: Dict[str, Set[str]],
     output_dir: str,
     process_id: int,
-    augment_param: AttrDict,
+    render_param: AttrDict,
     random_seed: Optional[int] = None,
+    replace_full_to_half: bool = False,
 ):
     """Worker process to generate images and save indexed dataset."""
     random.seed(process_id * random_seed if random_seed is not None else process_id)
@@ -144,12 +148,11 @@ def generate_tags(
         if len(font_charset) > 0:
             font2charset[os.path.join(font_generator.cachedir, font_name)] = set(font_charset)
     style_manager = TextStyleManager()
-    available_styles = style_manager.list_themes()
 
     tags = []
     for text in tqdm(texts, desc=f"Process {process_id} generating tags"):
 
-        font_size_range = augment_param.font.size_range
+        font_size_range = render_param.font.size_range
 
         font = None
         max_try = 1000
@@ -165,32 +168,38 @@ def generate_tags(
             print(f"Warning: Could not find a suitable font for text: {text}")
             continue
 
-        text_style = (
-            random.choice(available_styles)
-            if augment_param.text_color.style == 'random'
-            else augment_param.text_color.style
-        )
+        style_choose_mode = render_param.text_color.style.mode
+        style_list = render_param.text_color.style.get('list', [])
+        if style_choose_mode == 'any':
+            style = random.choice(style_manager.list_themes())
+        elif style_choose_mode == 'from_list':
+            style = random.choice(style_list)
+        else:
+            raise NotImplementedError
 
         tags.append(
             {
                 "text": text,
+                'replace_full_to_half': '' if not replace_full_to_half else replaceFullToHalf(text),
                 "font": font,
                 "size": random.randint(font_size_range[0], font_size_range[1]),
-                "background_type": random.choice(augment_param.background.types),
+                "background_type": random.choice(render_param.background.types),
                 "stroke_width": random.randint(
-                    augment_param.text_color.stroke_width_range[0],
-                    augment_param.text_color.stroke_width_range[1],
+                    render_param.text_color.stroke_width_range[0],
+                    render_param.text_color.stroke_width_range[1],
                 ),
-                'random_blur': augment_param.blur.random_blur,
-                "style": style_manager.get_style(text_style),
-                "blur": random.choice(augment_param.blur.level_range),
-                'fit': random.random() < augment_param.fit_prob,
+                'random_blur': render_param.blur.random_blur,
+                "style": style_manager.get_style(style),
+                "blur": random.choice(render_param.blur.value_list),
+                'fit': random.random() < render_param.fit_prob,
                 "margins": (
-                    augment_param.margins.left,
-                    augment_param.margins.top,
-                    augment_param.margins.right,
-                    augment_param.margins.bottom,
+                    render_param.margins.left,
+                    render_param.margins.top,
+                    render_param.margins.right,
+                    render_param.margins.bottom,
                 ),
+                "word_split": render_param.get("word_split", False),
+                "character_spacing": render_param.get("character_spacing", 0),
             }
         )
     return tags
@@ -215,7 +224,8 @@ def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional
             fonts=[font],
             margins=tag["margins"],
             size=tag["size"],
-            word_split=True,
+            word_split=tag['word_split'],
+            character_spacing=tag['character_spacing'],
             count=1,
             blur=tag["blur"],
             text_color=style["text_color"],
@@ -233,7 +243,7 @@ def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional
         if img is None:
             continue
         try:
-            lbl = replaceFullToHalf(lbl)
+            lbl = replaceFullToHalf(text) if tag.get('replace_full_to_half') else text
             img_buffer = BytesIO()
             img.save(img_buffer, format='JPEG')
             img_bytes = img_buffer.getvalue()
@@ -271,14 +281,12 @@ def main():
     config = Config(args.config)
     num_processes = config.Global.num_processes
     output_dir = config.Global.output_dir
-    text_file = config.Corpus.text_file
     font_params = config.Font
-    augment_param = config.Augment
+    render_param = config.Render
     random_seed = config.Global.random_seed
-    replace_full_to_half = config.Corpus.full_to_half
     max_samples = config.Global.get("max_samples")
 
-    texts = parse_text_file(text_file)
+    texts = parse_text_file(config.Corpus.text_file, config.Corpus.get("delimiter"))
     if max_samples:
         texts = texts[:max_samples]
     chunks = split_chunks(texts, num_processes)
@@ -295,9 +303,10 @@ def main():
                     texts=chunks[i],
                     font_params=font_params,
                     output_dir=output_dir,
-                    augment_param=augment_param,
+                    render_param=render_param,
                     process_id=i,
                     random_seed=random_seed,
+                    replace_full_to_half=config.Corpus.full_to_half,
                 )
                 for i in range(num_processes)
             ]
@@ -320,9 +329,10 @@ def main():
                     texts=chunks[i],
                     font_params=font_params,
                     output_dir=output_dir,
-                    augment_param=augment_param,
+                    render_param=render_param,
                     process_id=i,
                     random_seed=random_seed,
+                    replace_full_to_half=config.Corpus.full_to_half,
                 )
             )
         save_tags(tags, output_dir)
