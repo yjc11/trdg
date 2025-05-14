@@ -90,13 +90,13 @@ class TextStyleManager:
         return list(cls.STYLES.keys())
 
 
-def parse_text_file(file_path: str, delimiter: Optional[str] = None) -> list:
+def parse_text_file(file_path: str, delimiter: Optional[str]) -> list:
     """Parses the text file and filters non-English characters."""
     texts = []
     with open(file_path, 'r', encoding='utf-8') as f:
         for line in f:
             if delimiter:
-                name, text = line.split(' ', 1)
+                name, text = line.split(delimiter, 1)
             else:
                 text = line
             if text.strip():
@@ -170,13 +170,13 @@ def generate_tags(
 
         style_choose_mode = render_param.text_color.style.mode
         style_list = render_param.text_color.style.get('list', [])
+        exclude_style = render_param.text_color.style.get('exclude_style', [])
         if style_choose_mode == 'any':
-            style = random.choice(style_manager.list_themes())
+            style = random.choice([i for i in style_manager.list_themes() if i not in exclude_style])
         elif style_choose_mode == 'from_list':
-            style = random.choice(style_list)
+            style = random.choice([i for i in style_list if i not in exclude_style])
         else:
             raise NotImplementedError
-
         tags.append(
             {
                 "text": text,
@@ -189,6 +189,7 @@ def generate_tags(
                     render_param.text_color.stroke_width_range[1],
                 ),
                 'random_blur': render_param.blur.random_blur,
+                "style_name": style,
                 "style": style_manager.get_style(style),
                 "blur": random.choice(render_param.blur.value_list),
                 'fit': random.random() < render_param.fit_prob,
@@ -286,7 +287,7 @@ def main():
     random_seed = config.Global.random_seed
     max_samples = config.Global.get("max_samples")
 
-    texts = parse_text_file(config.Corpus.text_file, config.Corpus.get("delimiter"))
+    texts = parse_text_file(config.Corpus.text_file, config.Corpus.delimiter)
     if max_samples:
         texts = texts[:max_samples]
     chunks = split_chunks(texts, num_processes)
