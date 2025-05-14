@@ -20,10 +20,10 @@ Font:
   cachedir: /Volumes/T7-1T/data-forge-resource/cache
   exclude_tags: [混淆-繁体变简体, 混淆-简体变繁体, 混淆-大写变小写, 混淆-小写变大写, 混淆-写不出的用某个字, 混淆-写不出的用空白,
     场景-人抄写-100, 场景-人抄写-300]
-  font_database: vecpax_fonts_v1.h5
+  font_database: vecpax_fonts_v1.1.h5
   font_choose_policy: random
-  font_size_diff: 3 
-  font_size_range: [10, 42]
+  font_size_diff: 3 # 不起作用
+  font_size_range: [10, 42] # 不起作用
 
 Render:
   word_split: True
