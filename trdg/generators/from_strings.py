@@ -1,5 +1,5 @@
 import os
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # support RTL
 from arabic_reshaper import ArabicReshaper
@@ -43,10 +43,12 @@ class GeneratorFromStrings:
         image_mode: str = "RGB",
         output_bboxes: int = 0,
         rtl: bool = False,
+        font_info: Optional[Dict] = None,
     ):
         self.count = count
         self.strings = strings
         self.fonts = fonts
+        self.font_info = font_info
         if len(fonts) == 0:
             self.fonts = load_fonts(language)
         self.rtl = rtl
@@ -130,12 +132,14 @@ class GeneratorFromStrings:
                 self.stroke_fill,
                 self.image_mode,
                 self.output_bboxes,
+                font_info=self.font_info,
             ),
             (
                 self.orig_strings[(self.generated_count - 1) % len(self.orig_strings)]
                 if self.rtl
                 else self.strings[(self.generated_count - 1) % len(self.strings)]
             ),
+            
         )
 
     def reshape_rtl(self, strings: list, rtl_shaper: ArabicReshaper):

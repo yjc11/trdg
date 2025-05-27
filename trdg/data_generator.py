@@ -1,5 +1,6 @@
 import os
 import random as rnd
+from typing import Dict, Optional
 
 from PIL import Image, ImageFilter, ImageStat
 
@@ -54,6 +55,7 @@ class FakeTextDataGenerator(object):
         stroke_fill: str = "#282828",
         image_mode: str = "RGB",
         output_bboxes: int = 0,
+        font_info: Optional[Dict] = None,
     ) -> Image:
         image = None
 
@@ -81,6 +83,7 @@ class FakeTextDataGenerator(object):
                 word_split,
                 stroke_width,
                 stroke_fill,
+                font_info=font_info,
             )
         random_angle = rnd.randint(0 - skewing_angle, skewing_angle)
 
@@ -148,6 +151,10 @@ class FakeTextDataGenerator(object):
             background_img = background_generator.plain_white(background_height, background_width)
         elif background_type == 2:
             background_img = background_generator.quasicrystal(background_height, background_width)
+        elif background_type == 3:
+            bg_generator = background_generator.DarkBackgroundGenerator(height=background_height, width=background_width)
+            random_bg = rnd.randint(0, len(bg_generator.background_types) - 1)
+            background_img = bg_generator.background_types[random_bg]()
         else:
             background_img = background_generator.image(background_height, background_width, image_dir)
         background_mask = Image.new("RGB", (background_width, background_height), (0, 0, 0))
@@ -170,6 +177,7 @@ class FakeTextDataGenerator(object):
 
                 return
         except Exception as err:
+
             return
 
         #############################

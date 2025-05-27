@@ -1,7 +1,9 @@
+import random
 import random as rnd
-from typing import Tuple
+from typing import Optional, Tuple
 
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
+from typing_extensions import Dict
 
 from trdg.utils import get_text_height, get_text_width
 
@@ -32,20 +34,34 @@ def generate(
     word_split: bool,
     stroke_width: int = 0,
     stroke_fill: str = "#282828",
+    font_info: Optional[Dict] = None,
 ) -> Tuple:
     if orientation == 0:
-        return _generate_horizontal_text(
-            text,
-            font,
-            text_color,
-            font_size,
-            space_width,
-            character_spacing,
-            fit,
-            word_split,
-            stroke_width,
-            stroke_fill,
-        )
+        if font_info is not None:
+            return _generate_horizontal_text_v2(
+                text,
+                font_info,
+                text_color,
+                font_size,
+                space_width,
+                character_spacing,
+                fit,
+                word_split,
+                stroke_width,
+                stroke_fill,
+            )
+        else:
+            return _generate_horizontal_text(
+                text,
+                font,
+                text_color,
+                font_size,
+                space_width,
+                character_spacing,
+                fit,
+                stroke_width,
+                stroke_fill,
+            )
     elif orientation == 1:
         return _generate_vertical_text(
             text,
@@ -210,6 +226,89 @@ def _generate_vertical_text(
             c,
             fill=((i + 1) // (255 * 255), (i + 1) // 255, (i + 1) % 255),
             font=image_font,
+            stroke_width=stroke_width,
+            stroke_fill=stroke_fill,
+        )
+
+    if fit:
+        return txt_img.crop(txt_img.getbbox()), txt_mask.crop(txt_img.getbbox())
+    else:
+        return txt_img, txt_mask
+
+
+
+def _generate_horizontal_text_v2(
+    text: str,
+    fonts: list,
+    text_color: str,
+    font_size: int,
+    space_width: int,
+    character_spacing: int,
+    fit: bool,
+    word_split: bool,
+    stroke_width: int = 0,
+    stroke_fill: str = "#282828",
+) -> Tuple:
+    image_fonts = [font for font in fonts['fonts']]
+
+    if word_split:
+        splitted_text = []
+        for w in text.split(" "):
+            splitted_text.append(w)
+            splitted_text.append(" ")
+        splitted_text.pop()
+    else:
+        splitted_text = text
+
+    piece_widths = [
+        _compute_character_width(image_fonts[i], p) * (space_width if p != ' ' else 1)
+        for i, p in enumerate(splitted_text)
+    ]
+    text_width = sum(piece_widths)
+    if not word_split:
+        text_width += character_spacing * (len(text) - 1)
+
+    text_height = max([get_text_height(image_fonts[i], p) for i, p in enumerate(splitted_text)])
+
+    txt_img = Image.new("RGBA", (round(text_width), round(text_height)), (0, 0, 0, 0))
+    txt_mask = Image.new("RGB", (round(text_width), round(text_height)), (0, 0, 0))
+
+    txt_img_draw = ImageDraw.Draw(txt_img)
+    txt_mask_draw = ImageDraw.Draw(txt_mask, mode="RGB")
+    txt_mask_draw.fontmode = "1"
+
+    colors = [ImageColor.getrgb(c) for c in text_color.split(",")]
+    c1, c2 = colors[0], colors[-1]
+
+    fill = (
+        rnd.randint(min(c1[0], c2[0]), max(c1[0], c2[0])),
+        rnd.randint(min(c1[1], c2[1]), max(c1[1], c2[1])),
+        rnd.randint(min(c1[2], c2[2]), max(c1[2], c2[2])),
+    )
+
+    stroke_colors = [ImageColor.getrgb(c) for c in stroke_fill.split(",")]
+    stroke_c1, stroke_c2 = stroke_colors[0], stroke_colors[-1]
+
+    stroke_fill = (
+        rnd.randint(min(stroke_c1[0], stroke_c2[0]), max(stroke_c1[0], stroke_c2[0])),
+        rnd.randint(min(stroke_c1[1], stroke_c2[1]), max(stroke_c1[1], stroke_c2[1])),
+        rnd.randint(min(stroke_c1[2], stroke_c2[2]), max(stroke_c1[2], stroke_c2[2])),
+    )
+
+    for i, p in enumerate(splitted_text):
+        txt_img_draw.text(
+            (sum(piece_widths[0:i]) + i * character_spacing * int(not word_split), 0),
+            p,
+            fill=fill,
+            font=image_fonts[i],
+            stroke_width=stroke_width,
+            stroke_fill=stroke_fill,
+        )
+        txt_mask_draw.text(
+            (sum(piece_widths[0:i]) + i * character_spacing * int(not word_split), 0),
+            p,
+            fill=((i + 1) // (255 * 255), (i + 1) // 255, (i + 1) % 255),
+            font=image_fonts[i],
             stroke_width=stroke_width,
             stroke_fill=stroke_fill,
         )

@@ -1,9 +1,10 @@
-import cv2
 import math
 import os
+import random
 import random as rnd
-import numpy as np
 
+import cv2
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 
@@ -89,3 +90,114 @@ def image(height: int, width: int, image_dir: str) -> Image:
         return pic.crop((x, y, x + width, y + height))
     else:
         raise Exception("No images where found in the images folder!")
+
+
+class DarkBackgroundGenerator:
+    def __init__(self, width=600, height=900):
+        self.width = width
+        self.height = height
+        self.background_types = [
+            self.solid_color_bg,
+            self.vertical_gradient_bg,
+            self.noise_texture_bg,
+            self.bokeh_blur_bg,
+            self.diagonal_gradient_bg,
+            self.dark_blue_mix_bg,
+            self.deep_blue_glow_bg,
+            self.dark_paper_texture_bg
+        ]
+
+    # 1. 纯色背景
+    def solid_color_bg(self):
+        color = tuple(random.randint(0, 30) for _ in range(3))  # 深色
+        img = Image.new("RGB", (self.width, self.height), color)
+        return img
+
+    # 2. 垂直渐变
+    def vertical_gradient_bg(self):
+        top_color = np.array([10, 10, 10])
+        bottom_color = np.array([40, 40, 40])
+        array = np.zeros((self.height, self.width, 3), dtype=np.uint8)
+        for y in range(self.height):
+            ratio = y / self.height
+            color = (1 - ratio) * top_color + ratio * bottom_color
+            array[y, :] = color.astype(np.uint8)
+        img = Image.fromarray(array)
+        return img
+
+    # 3. 噪点纹理
+    def noise_texture_bg(self):
+        array = np.random.randint(0, 50, (self.height, self.width), dtype=np.uint8)
+        img = Image.fromarray(array, mode='L').convert("RGB")
+        return img
+
+    # 4. 模糊光斑 Bokeh 风格
+    def bokeh_blur_bg(self):
+        img = Image.new("RGB", (self.width, self.height), (15, 15, 20))
+        draw = ImageDraw.Draw(img)
+        for _ in range(50):
+            x = random.randint(0, self.width)
+            y = random.randint(0, self.height)
+            r = random.randint(30, 100)
+            color = (random.randint(60, 100),)*3
+            draw.ellipse((x-r, y-r, x+r, y+r), fill=color)
+        img = img.filter(ImageFilter.GaussianBlur(radius=12))
+        return img
+
+    # 5. 柔和斜向渐变
+    def diagonal_gradient_bg(self):
+        base = Image.new("RGB", (self.width, self.height), (10, 10, 15))
+        overlay = Image.new("RGB", (self.width, self.height), (40, 40, 60))
+        mask = Image.linear_gradient("L").resize((self.width, self.height))
+        img = Image.composite(overlay, base, mask)
+        return img
+
+    # 6. 黑蓝混合背景
+    def dark_blue_mix_bg(self):
+        img = Image.new("RGB", (self.width, self.height), (10, 10, 25))
+        draw = ImageDraw.Draw(img)
+        for _ in range(300):
+            x = random.randint(0, self.width)
+            y = random.randint(0, self.height)
+            r = random.randint(1, 3)
+            draw.ellipse((x-r, y-r, x+r, y+r), fill=(random.randint(20, 60), 20, 60))
+        img = img.filter(ImageFilter.GaussianBlur(1))
+        return img
+
+    def deep_blue_glow_bg(self):
+        base_color = (5, 10, 30)  # 深蓝底色
+        img = Image.new("RGB", (self.width, self.height), base_color)
+        draw = ImageDraw.Draw(img)
+        # 叠加冷色光晕
+        for _ in range(8):
+            x = random.randint(-100, self.width + 100)
+            y = random.randint(-100, self.height + 100)
+            radius = random.randint(150, 300)
+            glow = Image.new("RGB", (self.width, self.height), (0, 0, 0))
+            glow_draw = ImageDraw.Draw(glow)
+            blue_glow = (random.randint(40, 80), random.randint(80, 160), 255)
+            glow_draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=blue_glow)
+            glow = glow.filter(ImageFilter.GaussianBlur(radius=60))
+            img = Image.blend(img, glow, alpha=0.2)
+        return img
+
+    def dark_paper_texture_bg(self):
+        # 基础深色调
+        base = Image.new("RGB", (self.width, self.height), (20, 20, 20))
+        draw = ImageDraw.Draw(base)
+        # 添加纸纹模拟（纵横细线）
+        for i in range(0, self.width, 4):
+            draw.line([(i, 0), (i, self.height)], fill=(25, 25, 25), width=1)
+        for j in range(0, self.height, 4):
+            draw.line([(0, j), (self.width, j)], fill=(25, 25, 25), width=1)
+        # 添加光斑
+        glow = Image.new("RGB", (self.width, self.height), (0, 0, 0))
+        glow_draw = ImageDraw.Draw(glow)
+        for _ in range(5):
+            x, y = random.randint(0, self.width), random.randint(0, self.height)
+            r = random.randint(80, 200)
+            color = (random.randint(60, 90), random.randint(60, 90), random.randint(60, 120))
+            glow_draw.ellipse((x-r, y-r, x+r, y+r), fill=color)
+        glow = glow.filter(ImageFilter.GaussianBlur(50))
+        result = Image.blend(base, glow, alpha=0.2)
+        return result

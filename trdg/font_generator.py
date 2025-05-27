@@ -1,6 +1,8 @@
 import base64
 import os
 import pickle
+import random
+from collections import defaultdict
 from functools import lru_cache
 from io import BytesIO
 
@@ -9,6 +11,8 @@ import h5py
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from tqdm import tqdm
+
+from trdg.utils import get_text_height, get_text_width
 
 
 class FontGenerator(object):
@@ -25,9 +29,9 @@ class FontGenerator(object):
         # improvement: tag_writer records the fontname and size.
         # image_writer requests the fontgenerator object to get the font type
         # then write the character using this truetype
-        # if self.use_old_interface:
-        #     self.size_font_dict, self.charset_list = self.load_font()
-        #     print('old font interface rebuilt')
+        if self.use_old_interface:
+            self.size_font_dict, self.charset_list = self.load_font()
+            print('old font interface rebuilt')
 
     def parse_font_params(self, params):
         # parse the font-relative parameters
@@ -45,6 +49,8 @@ class FontGenerator(object):
         self.fontnames = []
         self.F = h5py.File(os.path.join(self.root_dir, self.databasename), self.h5_mode)
         self.use_old_interface = params.get('old_font_interface', True)
+        self.find_best_match_font= params.get('find_best_match_font', False)
+        self.char2font_idx = defaultdict(set)
 
         self.pid = params.get('pid', -1)
         if self.pid != -1:
@@ -131,12 +137,15 @@ class FontGenerator(object):
         charset_list = []
         for fs in tqdm(self.font_size_list, desc='font size'):
             ttf_list = []
-            # for fontname in self.fontnames:
-            # ttf_list.append(ImageFont.truetype(os.path.join(self.cachedir, fontname), fs, 0))
+            for fontname in self.fontnames:
+                ttf_list.append(ImageFont.truetype(os.path.join(self.cachedir, fontname), fs, 0))
             size_font_dict[fs] = ttf_list
 
-        for fontname in self.fontnames:
-            charset_list.append(self.request_database_chars(fontname))
+        for font_idx, fontname in enumerate(self.fontnames):
+            charset_list.append(set(self.request_database_chars(fontname)))
+            for char in charset_list[-1]:
+                self.char2font_idx[char].add(font_idx)
+
 
         return size_font_dict, charset_list
 
@@ -168,9 +177,7 @@ class FontGenerator(object):
                 font_idx = font_randomstate.randint(0, self.font_num)
                 if i >= self.font_num:
                     raise Exception(
-                        f"tried {self.font_num} times. \
-                                    no font found for text: %s"
-                        % char
+                        f"tried {self.font_num} times. no font found for text: {[char]}"
                     )
             return self.size_font_dict[fs][font_idx], fs, font_idx
 
@@ -184,7 +191,6 @@ class FontGenerator(object):
         fonts = []
         fonts_size = []
         fonts_index = []
-        text_write_hw = []
 
         base_font_size = np.random.choice(self.font_size_list)
         font_size_fn = lambda: np.random.randint(
@@ -201,17 +207,24 @@ class FontGenerator(object):
             else:
                 font_sizes = [font_size_fn() for _ in range(len(text))]
 
-            for i, char in enumerate(text):
-                if not use_same_font:
-                    font_choice_seed = np.random.randint(0, 1000000)
-                font, font_size, font_idx = pick_font(font_sizes[i], char, font_choice_seed)
-                w_char, h_char = font.getsize(char)
-                text_write_hw.append([h_char, w_char])
-                fonts.append(font)
-                fonts_size.append(font_size)
-                fonts_index.append(font_idx)
-        return fonts, fonts_size, fonts_index, np.array(text_write_hw).reshape([-1, 2])
+            if self.find_best_match_font:
+                fonts, fonts_size, fonts_index = self.find_best_match_font_group(text, font_sizes, font_choice_seed)
+            else:
+                for i, char in enumerate(text):
+                    if not use_same_font:
+                        font_choice_seed = np.random.randint(0, 1000000)
+                    if char != ' ':
+                        font, font_size, font_idx = pick_font(font_sizes[i], char, font_choice_seed)
+                        fonts.append(font)
+                        fonts_size.append(font_size)
+                        fonts_index.append(font_idx)
+                    else:
+                        fonts.append(fonts[-1])
+                        fonts_size.append(fonts_size[-1])
+                        fonts_index.append(fonts_index[-1])
 
+        return fonts, fonts_size, fonts_index
+    
     def add_font(self, ttf_path, chars, tags):
         # add new font to the database
         key = os.path.basename(ttf_path)
@@ -304,7 +317,9 @@ class FontGenerator(object):
             h_max = 0
             for tt in parts_text:
                 try:
-                    w, h = font.getsize(tt)
+                    bbox = font.getbbox(tt)
+                    w = bbox[2] - bbox[0]
+                    h = bbox[3] - bbox[1]
                 except:
                     w, h = 0, 0
                 w_max = max(w, w_max)
@@ -366,3 +381,75 @@ class FontGenerator(object):
         # [TODO] currently this function is implemented in image_writer class
         # may be moved in FontGenerator class in the future version
         pass
+
+    def find_best_match_font_group(self, text, font_size, seed, strict=False):
+        """
+        为给定文本找到最佳匹配的字体组合
+        
+        Args:
+            text (str): 需要渲染的文本
+            font_size (int): 字体大小
+            seed (int): 随机种子
+            
+        Returns:
+            tuple: (fonts, fonts_size, fonts_index) 
+                - fonts: 每个字符对应的字体对象列表
+                - fonts_size: 每个字符对应的字体大小列表  
+                - fonts_index: 每个字符对应的字体索引列表
+                
+        算法流程:
+        1. 遍历所有字体的字符集，计算对文本的覆盖率，找到覆盖率最高的字体组
+        2. 从覆盖率最高的字体组中随机选择一个作为主字体
+        3. 对于主字体无法覆盖的字符，随机选择其他能够渲染该字符的字体
+        """
+        random.seed(seed)
+        def pick_font(fs, char, seed):
+            # 给定字体大小fs，返回该大小下的字体列表
+            # 从字体列表中采样一个字体，检查该字体是否能够渲染给定字符
+            # 如果可以，返回该字体；否则重新采样
+            font_randomstate = np.random.RandomState(seed=seed)
+            font_idx = font_randomstate.randint(0, self.font_num)
+            i = 0
+            while not check_font_valid(self.charset_list[font_idx], char):
+                i += 1
+                font_idx = font_randomstate.randint(0, self.font_num)
+                if i >= self.font_num:
+                    raise Exception(
+                        f"tried {self.font_num} times. no font found for text: {[char]}"
+                    )
+            return self.size_font_dict[fs][font_idx], fs, font_idx
+
+        def check_font_valid(charset, text):
+            for t in text:
+                if t not in charset:
+                    return False
+            return True
+
+        cover_count = np.zeros(self.font_num, dtype=int)
+        for char in text:
+            for font_idx in self.char2font_idx.get(char, set()):
+                cover_count[font_idx] += 1
+        best_cover = cover_count.max()
+        main_font_idxs = np.where(cover_count == best_cover)[0]
+        main_font_idx = np.random.choice(main_font_idxs)
+        main_font_charset = self.charset_list[main_font_idx]
+
+        fonts = []
+        fonts_size = []
+        fonts_index = []
+        for char, f_size in zip(text, font_size):
+            if char not in main_font_charset:
+                if char == ' ':
+                    font_obj = fonts[-1]
+                    f_size = fonts_size[-1]
+                    font_idx = fonts_index[-1]
+                else:
+                    font_obj, f_size, font_idx = pick_font(f_size, char, seed)
+            else:
+                font_obj = self.size_font_dict[f_size][main_font_idx]
+                font_idx = main_font_idx
+            fonts.append(font_obj)
+            fonts_size.append(f_size)
+            fonts_index.append(font_idx)
+
+        return fonts, fonts_size, fonts_index

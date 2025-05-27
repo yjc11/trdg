@@ -40,7 +40,7 @@ class TextStyleManager:
             "stroke_fill": ["#CCCCCC", "#F0F0F0"],  # 灰色描边，极浅灰背景
         },
         "children": {
-            "text_color": ["#FF6F61", "#FFA07A", "#FFB347"],  # 西柚红、亮橘、暖黄
+            "text_color": ["#FF6F61", "#FFA07A"],  # 西柚红、亮橘
             "stroke_fill": ["#FFFFFF", "#FFF8DC"],  # 白色描边，奶油底色
         },
         "literary": {
@@ -60,8 +60,8 @@ class TextStyleManager:
             "stroke_fill": ["#FFFFFF", "#FFFFFF"],  # 无装饰风格
         },
         "darkmode": {
-            "text_color": ["#EEEEEE", "#CCCCCC"],
-            "stroke_fill": ["#000000", "#1C1C1C"],
+            "text_color": ["#EEEEEE", "#CCCCCC", "#FFFFFF", "#DDDDDD", "#F5EBD9", "#FAF0E6", "#FBFBFB", "#FAF9F6"],
+            "stroke_fill": ["#000000", "#1C1C1C", "#66CCFF"],
         },
         "vintage": {
             "text_color": ["#3E2F1C", "#5A4A3F"],  # 棕调
@@ -102,6 +102,7 @@ def parse_text_file(file_path: str, delimiter: Optional[str]) -> list:
             if text.strip():
                 text = text.strip()
                 texts.append(text)
+    random.shuffle(texts)
     return texts
 
 
@@ -117,12 +118,13 @@ def split_chunks(data: list, num_chunks: int) -> List[list]:
     return chunks
 
 
-def save_tags(tags: list, output_dir: str):
+def save_tags(tags: list, output_dir: str, exclude_tags: list): 
     """Saves the generated tags to a JSONL file."""
     tags = list(chain.from_iterable(tags))
     output_file = os.path.join(output_dir, "tags.jsonl")
     with open(output_file, 'w', encoding='utf-8') as f:
         for tag in tags:
+            tag = {k: v for k, v in tag.items() if k not in exclude_tags}
             f.write(json.dumps(tag, ensure_ascii=False) + '\n')
     print(f"Tags saved to {output_file}")
 
@@ -151,22 +153,8 @@ def generate_tags(
 
     tags = []
     for text in tqdm(texts, desc=f"Process {process_id} generating tags"):
-
-        font_size_range = render_param.font.size_range
-
-        font = None
-        max_try = 1000
-
-        for _ in range(max_try):
-            candidate_font = random.choice(list(font2charset.keys()))
-            charset = font2charset[candidate_font]
-            if all(ch in charset or ch.strip() == '' for ch in text):
-                font = candidate_font
-                break
-
-        if font is None:
-            print(f"Warning: Could not find a suitable font for text: {text}")
-            continue
+        text = ' '.join(text.split())
+        fonts_obj, fonts_size, fonts_index = font_generator.get_font([text])
 
         style_choose_mode = render_param.text_color.style.mode
         style_list = render_param.text_color.style.get('list', [])
@@ -181,8 +169,12 @@ def generate_tags(
             {
                 "text": text,
                 'replace_full_to_half': '' if not replace_full_to_half else replaceFullToHalf(text),
-                "font": font,
-                "size": random.randint(font_size_range[0], font_size_range[1]),
+                "fonts": [font_generator.fontnames[i] for i in fonts_index],
+                'font_info':{
+                    "fonts": fonts_obj,
+                    "sizes": fonts_size,
+                },
+                "size": fonts_size[0],
                 "background_type": random.choice(render_param.background.types),
                 "stroke_width": random.randint(
                     render_param.text_color.stroke_width_range[0],
@@ -218,11 +210,12 @@ def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional
     for tag in tqdm(tags, desc=f"Process {process_id} generating images"):
         style = tag["style"]
         text = tag["text"]
-        font = tag["font"]
+        font_names = tag["fonts"]
+        font_info = tag["font_info"]
 
         generator = GeneratorFromStrings(
             [text],
-            fonts=[font],
+            fonts=[font_names],
             margins=tag["margins"],
             size=tag["size"],
             word_split=tag['word_split'],
@@ -235,11 +228,12 @@ def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional
             random_blur=bool(tag["random_blur"]),
             fit=bool(tag['fit']),
             background_type=tag["background_type"],
+            font_info=font_info,
         )
         try:
             img, lbl = next(generator)
         except Exception as e:
-            print(f"Error generating image for text '{text}' with font '{font}': {e}")
+            print(f"Error generating image for text '{text}' with font '{font_names}': {e}")
             continue
         if img is None:
             continue
@@ -250,7 +244,7 @@ def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional
             img_bytes = img_buffer.getvalue()
             builder.add_item([(img_bytes, lbl.encode('utf-8'))])
         except Exception as e:
-            print(f"Error saving image for text '{text}' with font '{font}': {e}")
+            print(f"Error saving image for text '{text}' with font '{font_names}': {e}")
             continue
     builder.finalize()
 
@@ -314,7 +308,7 @@ def main():
             for future in as_completed(futures):
                 tags.append(future.result())
 
-        save_tags(tags, output_dir)
+        save_tags(tags, output_dir, exclude_tags=["font_info"])
 
         with ProcessPoolExecutor(max_workers=num_processes) as executor:
             futures = [executor.submit(generate_images, tags[i], output_dir, i) for i in range(num_processes)]
@@ -336,7 +330,7 @@ def main():
                     replace_full_to_half=config.Corpus.full_to_half,
                 )
             )
-        save_tags(tags, output_dir)
+        save_tags(tags, output_dir, exclude_tags=["font_info"])
 
         for i in range(num_processes):
             generate_images(tags[i], output_dir, i)
