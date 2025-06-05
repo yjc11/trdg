@@ -118,7 +118,7 @@ def split_chunks(data: list, num_chunks: int) -> List[list]:
     return chunks
 
 
-def save_tags(tags: list, output_dir: str, exclude_tags: list): 
+def save_tags(tags: list, output_dir: str, exclude_tags: list):
     """Saves the generated tags to a JSONL file."""
     tags = list(chain.from_iterable(tags))
     output_file = os.path.join(output_dir, "tags.jsonl")
@@ -155,6 +155,11 @@ def generate_tags(
     for text in tqdm(texts, desc=f"Process {process_id} generating tags"):
         text = ' '.join(text.split())
         fonts_obj, fonts_size, fonts_index = font_generator.get_font([text])
+        # try:
+        #     fonts_obj, fonts_size, fonts_index = font_generator.get_font([text])
+        # except Exception as e:
+        #     print(f"Error generating font for text '{text}': {e}")
+        #     continue
 
         style_choose_mode = render_param.text_color.style.mode
         style_list = render_param.text_color.style.get('list', [])
@@ -170,7 +175,7 @@ def generate_tags(
                 "text": text,
                 'replace_full_to_half': '' if not replace_full_to_half else replaceFullToHalf(text),
                 "fonts": [font_generator.fontnames[i] for i in fonts_index],
-                'font_info':{
+                'font_info': {
                     "fonts": fonts_obj,
                     "sizes": fonts_size,
                 },

@@ -1,10 +1,9 @@
 Global:
   output_dir: /Volumes/T7-1T/Dataset/synth_data/charset_15316/cn_print/basic_p1
   random_seed: 1
-  num_processes: 5
+  num_processes: 6
   keep_middle_files: False
   # max_samples: 1000
-
 
 Corpus:
   text_file: output/p1/subset_17.txt
@@ -16,7 +15,6 @@ Background:
   require_tags: [[来源-complete, 来源-piece]]
   bg_h5_filename: 4pd_bg_v3.1.h5
   
-
 Font:
   font_root_dir:  /Volumes/T7-1T/data-forge-resource 
   exclude_tags: [混淆-繁体变简体, 混淆-简体变繁体, 混淆-大写变小写, 混淆-小写变大写, 混淆-写不出的用某个字, 混淆-写不出的用空白,
@@ -24,8 +22,7 @@ Font:
   exclude_fontnames: ['HKCS Traditional Orthography.ttf', 'bizarre8.otf']
   font_database: vecpax_fonts_v1.1.h5
   cachedir: /Volumes/T7-1T/data-forge-resource/fonts_cache
-  font_choose_policy: normal
-  find_best_match_font: True
+  font_choose_policy: best_match
   font_size_diff: 3 
   font_size_range: [10, 45]
 

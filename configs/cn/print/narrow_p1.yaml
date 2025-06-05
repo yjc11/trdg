@@ -1,7 +1,7 @@
 Global:
   output_dir: /Volumes/T7-1T/Dataset/synth_data/charset_15316/cn_print/narrow_p1
   random_seed: 3
-  num_processes: 5
+  num_processes: 6
   keep_middle_files: False
   # max_samples: 1000
 
@@ -23,8 +23,7 @@ Font:
   
   font_database: vecpax_fonts_v1.1.h5
   cachedir: /Volumes/T7-1T/data-forge-resource/fonts_cache
-  font_choose_policy: normal
-  find_best_match_font: True 
+  font_choose_policy: best_matc
   font_size_diff: 3 
   font_size_range: [8, 12]
 

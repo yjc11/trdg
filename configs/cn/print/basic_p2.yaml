@@ -1,9 +1,9 @@
 Global:
-  output_dir: /Volumes/T7-1T/Dataset/synth_data/charset_15316/cn_print/basic_p2
+  output_dir: /Volumes/T7-1T/Dataset/synth_data/charset_15316/cn_print/basic_p2_test
   random_seed: 2
-  num_processes: 5
+  num_processes: 1
   keep_middle_files: False
-  # max_samples: 1000
+  max_samples: 1000
 
 
 Corpus:
@@ -24,8 +24,7 @@ Font:
   exclude_fontnames: ['HKCS Traditional Orthography.ttf', 'bizarre8.otf', '简清韵.ttf', 'FZSYSJW.TTF']
   font_database: vecpax_fonts_v1.1.h5
   cachedir: /Volumes/T7-1T/data-forge-resource/fonts_cache
-  font_choose_policy: normal
-  find_best_match_font: True
+  font_choose_policy: best_match
   font_size_diff: 3 
   font_size_range: [10, 45]
 
