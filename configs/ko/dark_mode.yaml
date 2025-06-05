@@ -1,0 +1,51 @@
+Global:
+  output_dir: /public/synth_data/ko_synth/p2/trdg_darkmode
+  random_seed: 5
+  num_processes: 6
+  keep_middle_files: False
+  # max_samples: 1000
+
+
+Corpus:
+  text_file: /public/yuliao/ko/output/synth_corpus/subset/subset_18.txt
+  full_to_half: True
+  delimiter: " "
+
+Background:
+  bg_root_dir: /public/data-forge-resource
+  require_tags: [[来源-complete, 来源-piece]]
+  bg_h5_filename: 4pd_bg_v3.1.h5
+  
+
+Font:
+  font_root_dir:  /public/data-forge-resource 
+  # require_tags: [['韩文常见字-强'], ['韩文生僻字-强', '韩文生僻字-中']]
+  exclude_tags: ['混淆-大写变小写', '混淆-小写变大写', '混淆-写不出的用某个字', '混淆-写不出的用空白', '混淆-写不出的用标准字', '韩文生僻字-弱', '韩文常见字-弱']
+  exclude_fontnames: []
+  font_database: fonts_korean_v2.h5
+  cachedir: /public/data-forge-resource/fonts_cache_kr
+  font_choose_policy: best_match
+  font_size_diff: 3
+  font_size_range: [8, 40]
+
+Render:
+  background: 
+    types: [3]
+
+  text_color:
+    style: 
+      mode: from_list
+      list: ["darkmode"]
+    stroke_width_range: [0, 1]
+
+  blur:
+    value_list: [0.8]
+    random_blur: true
+
+  fit_prob: 0.7
+
+  margins:
+    top: 0
+    bottom: 0
+    left: 0
+    right: 0
