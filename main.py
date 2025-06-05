@@ -144,11 +144,6 @@ def generate_tags(
     Path(temp_output_dir).mkdir(parents=True, exist_ok=True)
 
     font_generator = FontGenerator(font_params)
-    font2charset = {}
-    for font_name in tqdm(font_generator.fontnames):
-        font_charset = font_generator.request_database_chars(font_name)
-        if len(font_charset) > 0:
-            font2charset[os.path.join(font_generator.cachedir, font_name)] = set(font_charset)
     style_manager = TextStyleManager()
 
     tags = []
@@ -176,7 +171,7 @@ def generate_tags(
                 'replace_full_to_half': '' if not replace_full_to_half else replaceFullToHalf(text),
                 "fonts": [font_generator.fontnames[i] for i in fonts_index],
                 'font_info': {
-                    "fonts": fonts_obj,
+                    "fonts_idx": fonts_index,
                     "sizes": fonts_size,
                 },
                 "size": fonts_size[0],
@@ -203,12 +198,13 @@ def generate_tags(
     return tags
 
 
-def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional[int] = None):
+def generate_images(tags: list, output_dir: str, process_id: int, font_params, seed: Optional[int] = None):
     """Worker process to generate images and save indexed dataset."""
     random.seed(process_id * seed if seed is not None else process_id)
     temp_output_dir = os.path.join(output_dir, f"temp_{process_id}")
     Path(temp_output_dir).mkdir(parents=True, exist_ok=True)
 
+    font_generator = FontGenerator(font_params)
     builder = IndexedDatasetBuilder(temp_output_dir)
     builder.initialize(mode='w')
 
@@ -217,6 +213,9 @@ def generate_images(tags: list, output_dir: str, process_id: int, seed: Optional
         text = tag["text"]
         font_names = tag["fonts"]
         font_info = tag["font_info"]
+        fonts_size = font_info['sizes']
+        fonts_idx = font_info['fonts_idx']
+        font_info['fonts'] = [font_generator.size_font_dict[size][idx] for size, idx in zip(fonts_size, fonts_idx)]
 
         generator = GeneratorFromStrings(
             [text],
@@ -312,11 +311,14 @@ def main():
             ]
             for future in as_completed(futures):
                 tags.append(future.result())
+                print(future.exception())
 
         save_tags(tags, output_dir, exclude_tags=["font_info"])
 
         with ProcessPoolExecutor(max_workers=num_processes) as executor:
-            futures = [executor.submit(generate_images, tags[i], output_dir, i) for i in range(num_processes)]
+            futures = [
+                executor.submit(generate_images, tags[i], output_dir, i, font_params) for i in range(num_processes)
+            ]
             for future in tqdm(as_completed(futures), desc="Generating images"):
                 future.result()
                 future.exception()  # Raise any exceptions that occurred in the worker processes
@@ -338,7 +340,7 @@ def main():
         save_tags(tags, output_dir, exclude_tags=["font_info"])
 
         for i in range(num_processes):
-            generate_images(tags[i], output_dir, i)
+            generate_images(tags[i], output_dir, i, font_params)
     print(f"Generated {len(temp_dirs)} temporary datasets.")
 
     final_output_dir = os.path.join(output_dir, "final")
