@@ -23,7 +23,7 @@ Font:
   exclude_fontnames: ['HKCS Traditional Orthography.ttf', 'bizarre8.otf', '简清韵.ttf', 'FZSYSJW.TTF']
   font_database: vecpax_fonts_v1.1.h5
   cachedir: /Volumes/T7-1T/data-forge-resource/fonts_cache
-  font_choose_policy: best_matc
+  font_choose_policy: best_match
   font_size_diff: 3
   font_size_range: [8, 40]
 

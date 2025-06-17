@@ -1,13 +1,12 @@
 Global:
-  output_dir: /Volumes/T7-1T/Dataset/synth_data/cn_dark_mode
-  random_seed: 5
-  num_processes: 5
+  output_dir: ./output/trdg_basic
+  random_seed: 1
+  num_processes: 1
   keep_middle_files: False
-  # max_samples: 1000
-
+  max_samples: 100
 
 Corpus:
-  text_file: /Users/yjc/Library/Mobile Documents/com~apple~CloudDocs/Desktop/Projects/2025/dataforge/output/charset_15316_corpus_for_dark_mode/dark_mode_corpus.txt
+  text_file: /Volumes/SharedFolder/synth_data/corpus_15316/p3/subset_17.txt
   full_to_half: True
   delimiter: " "
 
@@ -15,6 +14,7 @@ Background:
   bg_root_dir: /public/data-forge-resource
   require_tags: [[来源-complete, 来源-piece]]
   bg_h5_filename: 4pd_bg_v3.1.h5
+  bg_im_dir: 'trdg/images/dark'
   
 
 Font:
@@ -24,13 +24,12 @@ Font:
   font_database: vecpax_fonts_v1.1.h5
   cachedir: /Volumes/T7-1T/data-forge-resource/fonts_cache
   font_choose_policy: normal
-  find_best_match_font: True
   font_size_diff: 3
   font_size_range: [8, 40]
 
 Render:
   background: 
-    types: [3]
+    types: [4]
 
   text_color:
     style: 
@@ -42,7 +41,7 @@ Render:
     value_list: [0.8]
     random_blur: true
 
-  fit_prob: 0.7
+  fit_prob: 0.0
 
   margins:
     top: 0

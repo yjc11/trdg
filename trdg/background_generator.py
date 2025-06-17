@@ -5,7 +5,7 @@ import random as rnd
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 
 def gaussian_noise(height: int, width: int) -> Image:
@@ -63,9 +63,7 @@ def image(height: int, width: int, image_dir: str) -> Image:
     images = os.listdir(image_dir)
 
     if len(images) > 0:
-        pic = Image.open(
-            os.path.join(image_dir, images[rnd.randint(0, len(images) - 1)])
-        )
+        pic = Image.open(os.path.join(image_dir, images[rnd.randint(0, len(images) - 1)]))
 
         if pic.size[0] < width:
             pic = pic.resize(
@@ -92,6 +90,77 @@ def image(height: int, width: int, image_dir: str) -> Image:
         raise Exception("No images where found in the images folder!")
 
 
+def adjust_brightness(rgba_img: Image, factor: float) -> Image.Image:
+    """
+    调整图像亮度。
+
+    参数:
+    - factor (float): 亮度因子
+        - 1.0 表示原始亮度
+        - <1.0 表示变暗（如 0.5 是一半亮度）
+        - >1.0 表示变亮（如 1.5 是增强亮度）
+
+    返回:
+    - Image.Image: 调整后的图像对象
+    """
+    enhancer = ImageEnhance.Brightness(rgba_img)
+    return enhancer.enhance(factor)
+
+
+def gray_background(width: int, height: int) -> Image.Image:
+    """
+    创建一个常用灰色背景的图像，用于文档或书籍的背景。
+
+    参数:
+    - width (int): 图像的宽度
+    - height (int): 图像的高度
+    - gray_level (int): 灰度级别，0(黑色) 到 255(白色)，推荐范围220-245用于纸张背景
+
+    返回:
+    - Image.Image: 灰色背景的图像对象
+    """
+    # 限制灰度级别在有效范围
+    colors = ['#6f7170', '#6b6c6e', '#6e6f71', '#636363', '#636466', '#7a7c7b', '#494a49', '#555756']
+    random_color = random.choice(colors)
+    img = Image.new("RGB", (width, height), random_color).convert("RGBA")
+    b_factor = random.uniform(0.5, 1.5)
+    img = adjust_brightness(img, b_factor)
+
+    return img
+
+
+def blue_background(name: str, height: int, width: int) -> Image:
+    """
+    Create a plain blue background by color name
+    Supported names: 'alice_blue', 'light_sky_blue', 'powder_blue',
+                     'steel_blue', 'slate_blue', 'cadet_blue',
+                     'dodger_blue', 'midnight_blue'
+    """
+
+    colors = [
+        '#1E90FF',
+        '#6d92b8',
+        '#205892',
+        '#3a6b9f',
+        '#1c4e81',
+        '#194470',
+        '#153a60',
+        '#537eab',
+        '#6087af',
+        '#4976a3',
+        '#336598',
+        '#1c548c',
+        '#194c7e',
+    ]
+    random_color = random.choice(colors)
+
+    img = Image.new("RGB", (width, height), random_color).convert("RGBA")
+    b_factor = random.uniform(0.5, 1.0)
+    img = adjust_brightness(img, b_factor)
+
+    return img
+
+
 class DarkBackgroundGenerator:
     def __init__(self, width=600, height=900):
         self.width = width
@@ -104,7 +173,7 @@ class DarkBackgroundGenerator:
             self.diagonal_gradient_bg,
             self.dark_blue_mix_bg,
             self.deep_blue_glow_bg,
-            self.dark_paper_texture_bg
+            self.dark_paper_texture_bg,
         ]
 
     # 1. 纯色背景
@@ -139,8 +208,8 @@ class DarkBackgroundGenerator:
             x = random.randint(0, self.width)
             y = random.randint(0, self.height)
             r = random.randint(30, 100)
-            color = (random.randint(60, 100),)*3
-            draw.ellipse((x-r, y-r, x+r, y+r), fill=color)
+            color = (random.randint(60, 100),) * 3
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
         img = img.filter(ImageFilter.GaussianBlur(radius=12))
         return img
 
@@ -160,7 +229,7 @@ class DarkBackgroundGenerator:
             x = random.randint(0, self.width)
             y = random.randint(0, self.height)
             r = random.randint(1, 3)
-            draw.ellipse((x-r, y-r, x+r, y+r), fill=(random.randint(20, 60), 20, 60))
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=(random.randint(20, 60), 20, 60))
         img = img.filter(ImageFilter.GaussianBlur(1))
         return img
 
@@ -197,7 +266,7 @@ class DarkBackgroundGenerator:
             x, y = random.randint(0, self.width), random.randint(0, self.height)
             r = random.randint(80, 200)
             color = (random.randint(60, 90), random.randint(60, 90), random.randint(60, 120))
-            glow_draw.ellipse((x-r, y-r, x+r, y+r), fill=color)
+            glow_draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
         glow = glow.filter(ImageFilter.GaussianBlur(50))
         result = Image.blend(base, glow, alpha=0.2)
         return result

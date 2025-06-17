@@ -38,7 +38,7 @@ class FontGenerator(object):
         # parse the font-relative parameters
         self.root_dir = params['font_root_dir']
         self.databasename = params['font_database']
-        self.font_choose_policy = params['font_choose_policy'] # normal, random, best_match, best_match_by_priority
+        self.font_choose_policy = params['font_choose_policy']  # normal, random, best_match, best_match_by_priority
         self.font_size_range = params['font_size_range']
         self.font_size_diff = params['font_size_diff']
         self.font_size_list = list(range(self.font_size_range[0], self.font_size_range[1]))
@@ -46,12 +46,13 @@ class FontGenerator(object):
         self.exclude_tags = params.get('exclude_tags', [])
         self.require_tags = params.get('require_tags', [])
         self.require_fontnames = params.get('fontnames', [])
-        self.exclude_fontnames =params.get('exclude_fontnames', [])
+        self.exclude_fontnames = params.get('exclude_fontnames', [])
         self.fontnames = []
         self.F = h5py.File(os.path.join(self.root_dir, self.databasename), self.h5_mode)
         self.use_old_interface = params.get('old_font_interface', True)
-        self.find_best_match_font= params.get('find_best_match_font', False)
         self.char2font_idx = defaultdict(set)
+        self.priority_tag_list = params.get('priority_tag_list', [])
+        self.priority_font_list = [[] for _ in range(len(self.priority_tag_list) + 1)]
 
         self.pid = params.get('pid', -1)
         if self.pid != -1:
@@ -98,8 +99,25 @@ class FontGenerator(object):
             if fontname in self.exclude_fontnames:
                 continue
             this_tag = self.request_database_tags(fontname)
+
             if is_keep(this_tag, self.exclude_tags, self.require_tags):
                 self.fontnames.append(fontname)
+                font_idx = len(self.fontnames) - 1
+
+                if self.font_choose_policy == 'best_match_by_priority':
+                    font_assigned = False
+                    for priority_idx, priority_tag in enumerate(self.priority_tag_list):
+                        for tag in priority_tag:
+                            k, v = tag.split('-', 1)
+                            if v in this_tag[k]:
+                                self.priority_font_list[priority_idx].append((font_idx, fontname))
+                                font_assigned = True
+                                break
+                        if font_assigned:
+                            break
+                    # 如果没有匹配任何优先级组，放入最低优先级
+                    if not font_assigned:
+                        self.priority_font_list[-1].append((font_idx, fontname))
 
         # stat fontnames size
         self.font_num = self.get_fontsize()
@@ -147,7 +165,6 @@ class FontGenerator(object):
             for char in charset_list[-1]:
                 self.char2font_idx[char].add(font_idx)
 
-
         return size_font_dict, charset_list
 
     def get_font(self, texts):
@@ -184,7 +201,7 @@ class FontGenerator(object):
                 font_choice_seed = np.random.randint(0, 1000000)
                 group_base_font_size = font_size_fn()
                 font_sizes = [group_base_font_size] * len(text)
-                fonts, fonts_size, fonts_index = self.find_font_group_by_priority(text, font_sizes, font_choice_seed, self.priority_tag_list)
+                fonts, fonts_size, fonts_index = self.find_font_group_by_priority(text, font_sizes, font_choice_seed)
             else:
                 if use_same_font:
                     font_choice_seed = np.random.randint(0, 1000000)
@@ -207,7 +224,7 @@ class FontGenerator(object):
                         fonts_index.append(fonts_index[-1])
 
         return fonts, fonts_size, fonts_index
-    
+
     def add_font(self, ttf_path, chars, tags):
         # add new font to the database
         key = os.path.basename(ttf_path)
@@ -364,45 +381,43 @@ class FontGenerator(object):
         # [TODO] currently this function is implemented in image_writer class
         # may be moved in FontGenerator class in the future version
         pass
-    
+
     @staticmethod
     def check_font_valid(charset, text):
         for t in text:
             if t not in charset:
                 return False
         return True
-    
-    def _pick_font(self,fs, char, seed):
-            # 给定字体大小fs，返回该大小下的字体列表
-            # 从字体列表中采样一个字体，检查该字体是否能够渲染给定字符
-            # 如果可以，返回该字体；否则重新采样
-            font_randomstate = np.random.RandomState(seed=seed)
+
+    def _pick_font(self, fs, char, seed):
+        # 给定字体大小fs，返回该大小下的字体列表
+        # 从字体列表中采样一个字体，检查该字体是否能够渲染给定字符
+        # 如果可以，返回该字体；否则重新采样
+        font_randomstate = np.random.RandomState(seed=seed)
+        font_idx = font_randomstate.randint(0, self.font_num)
+        i = 0
+        while not self.check_font_valid(self.charset_list[font_idx], char):
+            i += 1
             font_idx = font_randomstate.randint(0, self.font_num)
-            i = 0
-            while not self.check_font_valid(self.charset_list[font_idx], char):
-                i += 1
-                font_idx = font_randomstate.randint(0, self.font_num)
-                if i >= 500:
-                    raise Exception(
-                        f"tried {self.font_num} times. no font found for text: {[char]}"
-                    )
-            return self.size_font_dict[fs][font_idx], fs, font_idx
+            if i >= 500:
+                raise Exception(f"tried {self.font_num} times. no font found for text: {[char]}")
+        return self.size_font_dict[fs][font_idx], fs, font_idx
 
     def find_best_match_font_group(self, text, font_sizes, seed):
         """
         为给定文本找到最佳匹配的字体组合
-        
+
         Args:
             text (str): 需要渲染的文本
             font_size (int): 字体大小
             seed (int): 随机种子
-            
+
         Returns:
-            tuple: (fonts, fonts_size, fonts_index) 
+            tuple: (fonts, fonts_size, fonts_index)
                 - fonts: 每个字符对应的字体对象列表
-                - fonts_size: 每个字符对应的字体大小列表  
+                - fonts_size: 每个字符对应的字体大小列表
                 - fonts_index: 每个字符对应的字体索引列表
-                
+
         算法流程:
         1. 遍历所有字体的字符集，计算对文本的覆盖率，找到覆盖率最高的字体组
         2. 从覆盖率最高的字体组中随机选择一个作为主字体
@@ -437,31 +452,106 @@ class FontGenerator(object):
             fonts_index.append(font_idx)
 
         return fonts, fonts_size, fonts_index
-    
-    def find_font_group_by_priority(self, text: str, font_size: int, seed: int, priority_list: List[List[str]]):
+
+    def find_font_group_by_priority(self, text: str, font_sizes: List[int], seed: int):
         """
         为给定文本找到最佳匹配的字体组合
-        
+
         Args:
             text (str): 需要渲染的文本
-            font_size (int): 字体大小
-            priority_list (List[List[str]]): 优先级列表
-        
+            font_sizes (List[int]): 每个字符对应的字体大小列表
+            seed (int): 随机种子
+
+        Returns:
+            tuple: (fonts, fonts_size, fonts_index)
+                - fonts: 每个字符对应的字体对象列表
+                - fonts_size: 每个字符对应的字体大小列表
+                - fonts_index: 每个字符对应的字体索引列表
+
         算法流程:
-        1. 遍历优先级列表，选出第一优先级列表中最高匹配度的 N 个字体，并随机选出一个作为主字体
-        2. 对于主字体无法覆盖的字符，根据优先级从中选出能够覆盖该字符的字体
+        1. 遍历优先级列表，选出第一优先级列表中最高匹配度的字体，并随机选出一个作为主字体
+        2. 对于主字体无法覆盖的字符，根据优先级从高到低选出能够覆盖该字符的字体
         """
         random.seed(seed)
+        np.random.seed(seed)
+
+        # 找到主字体：从最高优先级开始，找到覆盖率最高的字体
+        main_font_idx = None
+        main_font_charset = None
+
+        for priority_level in self.priority_font_list:
+            if not priority_level:  # 跳过空的优先级
+                continue
+
+            # 计算当前优先级中每个字体的覆盖率
+            best_cover = 0
+            best_font_idxs = []
+
+            for font_idx, fontname in priority_level:
+                cover_count = 0
+                font_charset = self.charset_list[font_idx]
+                for char in text:
+                    if char in font_charset:
+                        cover_count += 1
+
+                if cover_count > best_cover:
+                    best_cover = cover_count
+                    best_font_idxs = [font_idx]
+                elif cover_count == best_cover:
+                    best_font_idxs.append(font_idx)
+
+            # 如果找到了能覆盖字符的字体，就选择这个优先级
+            if best_cover > 0:
+                main_font_idx = np.random.choice(best_font_idxs)
+                main_font_charset = self.charset_list[main_font_idx]
+                break
+
+        # 如果没有找到主字体，fallback到所有字体中随机选择
+        if main_font_idx is None:
+            main_font_idx = np.random.randint(0, self.font_num)
+            main_font_charset = self.charset_list[main_font_idx]
+
+        # 为每个字符分配字体
         fonts = []
         fonts_size = []
         fonts_index = []
-        for char in text:
-            for priority in priority_list:
-                ...
-        
 
+        for char, f_size in zip(text, font_sizes):
+            if char in main_font_charset:
+                # 主字体可以覆盖该字符
+                font_obj = self.size_font_dict[f_size][main_font_idx]
+                font_idx = main_font_idx
+            elif char == ' ':
+                # 空格使用前一个字符的字体
+                font_obj = fonts[-1] if fonts else self.size_font_dict[f_size][main_font_idx]
+                f_size = fonts_size[-1] if fonts_size else f_size
+                font_idx = fonts_index[-1] if fonts_index else main_font_idx
+            else:
+                # 主字体无法覆盖，按优先级寻找能够覆盖的字体
+                found_font = False
+                for priority_level in self.priority_font_list:
+                    if not priority_level:
+                        continue
 
+                    # 在当前优先级中找到能覆盖该字符的字体
+                    candidate_font_idxs = []
+                    for font_idx_candidate, fontname in priority_level:
+                        if char in self.charset_list[font_idx_candidate]:
+                            candidate_font_idxs.append(font_idx_candidate)
 
-        
+                    if candidate_font_idxs:
+                        # 从候选字体中随机选择一个
+                        font_idx = np.random.choice(candidate_font_idxs)
+                        font_obj = self.size_font_dict[f_size][font_idx]
+                        found_font = True
+                        break
 
-    
+                # 如果优先级列表中都找不到，使用原有的_pick_font方法
+                if not found_font:
+                    font_obj, f_size, font_idx = self._pick_font(f_size, char, seed)
+
+            fonts.append(font_obj)
+            fonts_size.append(f_size)
+            fonts_index.append(font_idx)
+
+        return fonts, fonts_size, fonts_index

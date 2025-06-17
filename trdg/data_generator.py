@@ -5,6 +5,7 @@ from typing import Dict, Optional
 from PIL import Image, ImageFilter, ImageStat
 
 from trdg import background_generator, computer_text_generator, distorsion_generator
+from trdg.aug import change_image_quality_return_pil
 from trdg.utils import make_filename_valid, mask_to_bboxes
 
 try:
@@ -152,11 +153,20 @@ class FakeTextDataGenerator(object):
         elif background_type == 2:
             background_img = background_generator.quasicrystal(background_height, background_width)
         elif background_type == 3:
-            bg_generator = background_generator.DarkBackgroundGenerator(height=background_height, width=background_width)
+            bg_generator = background_generator.DarkBackgroundGenerator(
+                height=background_height, width=background_width
+            )
             random_bg = rnd.randint(0, len(bg_generator.background_types) - 1)
             background_img = bg_generator.background_types[random_bg]()
-        else:
+        elif background_type == 4:
             background_img = background_generator.image(background_height, background_width, image_dir)
+        elif background_type == 5:
+            background_img = background_generator.blue_background('dodger_blue', background_height, background_width)
+        elif background_type == 6:
+            background_img = background_generator.gray_background(height=background_height, width=background_width)
+        else:
+            raise ValueError("Invalid background type")
+
         background_mask = Image.new("RGB", (background_width, background_height), (0, 0, 0))
 
         ##############################################################
@@ -224,6 +234,8 @@ class FakeTextDataGenerator(object):
         gaussian_filter = ImageFilter.GaussianBlur(radius=blur if not random_blur else rnd.random() * blur)
         final_image = background_img.filter(gaussian_filter)
         final_mask = background_mask.filter(gaussian_filter)
+
+        final_image = change_image_quality_return_pil(final_image, rnd.randint(20, 40))
 
         #####################################
         # Generate name for resulting image #

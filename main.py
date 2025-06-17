@@ -63,6 +63,14 @@ class TextStyleManager:
             "text_color": ["#EEEEEE", "#CCCCCC", "#FFFFFF", "#DDDDDD", "#F5EBD9", "#FAF0E6", "#FBFBFB", "#FAF9F6"],
             "stroke_fill": ["#000000", "#1C1C1C", "#66CCFF"],
         },
+        "bule_background": {
+            "text_color": ["#EEEEEE", "#FFFFFF", "#DDDDDD", "#F5EBD9", "#FAF0E6", "#FBFBFB", "#FAF9F6", "#c0eeff"],
+            "stroke_fill": ["#000000", "#1C1C1C", "#66CCFF"],
+        },
+        "grey_background": {
+            "text_color": ["#f6f8f7",  "#EEEEEE", "#FFFFFF", "#FBFBFB", "#FAF9F6", '#fcfcfc'],
+            "stroke_fill": ["#000000", "#1C1C1C", "#66CCFF"],
+        },
         "vintage": {
             "text_color": ["#3E2F1C", "#5A4A3F"],  # 棕调
             "stroke_fill": ["#F5EBD9", "#FAF0E6"],  # 仿羊皮纸背景
@@ -131,10 +139,9 @@ def save_tags(tags: list, output_dir: str, exclude_tags: list):
 
 def generate_tags(
     texts: list,
-    font_params: Dict[str, Set[str]],
+    config_path: str,
     output_dir: str,
     process_id: int,
-    render_param: AttrDict,
     random_seed: Optional[int] = None,
     replace_full_to_half: bool = False,
 ):
@@ -142,6 +149,10 @@ def generate_tags(
     random.seed(process_id * random_seed if random_seed is not None else process_id)
     temp_output_dir = os.path.join(output_dir, f"temp_{process_id}")
     Path(temp_output_dir).mkdir(parents=True, exist_ok=True)
+    config = Config(config_path)
+    font_params = config.Font
+    render_params = config.Render
+    bg_param = config.Background
 
     font_generator = FontGenerator(font_params)
     style_manager = TextStyleManager()
@@ -156,9 +167,9 @@ def generate_tags(
             print(f"Error generating font for text '{text}': {e}")
             continue
 
-        style_choose_mode = render_param.text_color.style.mode
-        style_list = render_param.text_color.style.get('list', [])
-        exclude_style = render_param.text_color.style.get('exclude_style', [])
+        style_choose_mode = render_params.text_color.style.mode
+        style_list = render_params.text_color.style.get('list', [])
+        exclude_style = render_params.text_color.style.get('exclude_style', [])
         if style_choose_mode == 'any':
             style = random.choice([i for i in style_manager.list_themes() if i not in exclude_style])
         elif style_choose_mode == 'from_list':
@@ -175,24 +186,24 @@ def generate_tags(
                     "sizes": fonts_size,
                 },
                 "size": fonts_size[0],
-                "background_type": random.choice(render_param.background.types),
+                "background_type": random.choice(render_params.background.types),
                 "stroke_width": random.randint(
-                    render_param.text_color.stroke_width_range[0],
-                    render_param.text_color.stroke_width_range[1],
+                    render_params.text_color.stroke_width_range[0],
+                    render_params.text_color.stroke_width_range[1],
                 ),
-                'random_blur': render_param.blur.random_blur,
+                'random_blur': render_params.blur.random_blur,
                 "style_name": style,
                 "style": style_manager.get_style(style),
-                "blur": random.choice(render_param.blur.value_list),
-                'fit': random.random() < render_param.fit_prob,
+                "blur": random.choice(render_params.blur.value_list),
+                'fit': random.random() < render_params.fit_prob,
                 "margins": (
-                    render_param.margins.left,
-                    render_param.margins.top,
-                    render_param.margins.right,
-                    render_param.margins.bottom,
+                    render_params.margins.top,
+                    render_params.margins.left,
+                    render_params.margins.bottom,
+                    render_params.margins.right,
                 ),
-                "word_split": render_param.get("word_split", False),
-                "character_spacing": render_param.get("character_spacing", 0),
+                "word_split": render_params.get("word_split", False),
+                "character_spacing": render_params.get("character_spacing", 0),
             }
         )
     return tags
@@ -233,6 +244,7 @@ def generate_images(tags: list, output_dir: str, process_id: int, font_params, s
             fit=bool(tag['fit']),
             background_type=tag["background_type"],
             font_info=font_info,
+            # distorsion_type=random.choice([3]),
         )
         try:
             img, lbl = next(generator)
@@ -300,9 +312,8 @@ def main():
                 executor.submit(
                     generate_tags,
                     texts=chunks[i],
-                    font_params=font_params,
+                    config_path=args.config,
                     output_dir=output_dir,
-                    render_param=render_param,
                     process_id=i,
                     random_seed=random_seed,
                     replace_full_to_half=config.Corpus.full_to_half,
@@ -329,9 +340,8 @@ def main():
             tags.append(
                 generate_tags(
                     texts=chunks[i],
-                    font_params=font_params,
+                    config_path=args.config,
                     output_dir=output_dir,
-                    render_param=render_param,
                     process_id=i,
                     random_seed=random_seed,
                     replace_full_to_half=config.Corpus.full_to_half,

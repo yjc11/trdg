@@ -1,0 +1,50 @@
+Global:
+  output_dir: /Volumes/T7-1T/Dataset/synth_data/charset_15316/en_print/dark_mode
+  random_seed: 7167
+  num_processes: 6
+  keep_middle_files: False
+  # max_samples: 1000
+
+
+Corpus:
+  text_file: /Volumes/T7-1T/Dataset/synth_data/en_corpus/balance_en_mixed.txt
+  full_to_half: True
+  delimiter: " "
+
+Background:
+  bg_root_dir: /public/data-forge-resource
+  require_tags: [[来源-complete, 来源-piece]]
+  bg_h5_filename: 4pd_bg_v3.1.h5
+  
+
+Font:
+  font_root_dir:  /Volumes/T7-1T/data-forge-resource 
+  exclude_tags: [混淆-繁体变简体, 混淆-简体变繁体, 混淆-大写变小写, 混淆-小写变大写, 混淆-写不出的用某个字, 混淆-写不出的用空白, 场景-人抄写-100, 场景-人抄写-300, 场景-近手写体]
+  exclude_fontnames: ['HKCS Traditional Orthography.ttf', 'bizarre8.otf']
+  font_database: vecpax_fonts_v1.1.h5
+  cachedir: /Volumes/T7-1T/data-forge-resource/fonts_cache
+  font_choose_policy: best_match
+  font_size_diff: 3
+  font_size_range: [8, 40]
+
+Render:
+  background: 
+    types: [3]
+
+  text_color:
+    style: 
+      mode: from_list
+      list: ["darkmode"]
+    stroke_width_range: [0, 1]
+
+  blur:
+    value_list: [0.8]
+    random_blur: true
+
+  fit_prob: 1.0
+
+  margins:
+    top: 0
+    bottom: 0
+    left: 0
+    right: 0
